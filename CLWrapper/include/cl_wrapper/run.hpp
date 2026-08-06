@@ -61,8 +61,9 @@ struct Image2D
  */
 enum Direction
 {
-  IN,   ///< Input data flow (read-only on device).
-  OUT   ///< Output data flow (write-only on device).
+  IN,    ///< Input data flow (read-only on device).
+  OUT,   ///< Output data flow (write-only on device).
+  INOUT  ///< Read-write on device, initialized from the host vector.
 };
 
 /**
@@ -188,6 +189,50 @@ public:
                    int                       width,
                    int                       height,
                    bool                      is_out = false);
+
+  /**
+   * @brief Binds an externally owned 2D device image without allocating or
+   * uploading anything.
+   *
+   * Useful to share a device image between multiple Run instances (e.g. to
+   * chain kernels while keeping data GPU-resident). The host vector is only
+   * used as the transfer target/source of read_imagef/write_imagef.
+   */
+  void bind_imagef(const std::string  &id,
+                   std::vector<float> &vector,
+                   int                 width,
+                   int                 height,
+                   const cl::Image2D  &image);
+
+  /**
+   * @brief Binds an externally owned 2D device image (const host vector overload).
+   */
+  void bind_imagef(const std::string        &id,
+                   const std::vector<float> &vector,
+                   int                       width,
+                   int                       height,
+                   const cl::Image2D        &image);
+
+  /**
+   * @brief Returns the device image previously bound under the given id.
+   * @param id The unique string ID of the image.
+   * @return The OpenCL 2D image (empty object if the id is unknown).
+   */
+  cl::Image2D get_imagef(const std::string &id) const;
+
+  /**
+   * @brief Creates and registers a 2D float image without setting it as a
+   * kernel argument.
+   *
+   * This allows to keep extra GPU-resident state (e.g. ping-pong buffers)
+   * attached to a Run for later transfers, or to share it with other Run
+   * instances through bind_imagef(..., image).
+   */
+  cl::Image2D create_imagef(const std::string  &id,
+                            std::vector<float> &vector,
+                            int                 width,
+                            int                 height,
+                            Direction           direction);
 
   /**
    * @brief Executes the kernel over a 1D range.

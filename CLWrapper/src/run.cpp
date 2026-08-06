@@ -37,6 +37,18 @@ void Run::bind_imagef(const std::string  &id,
                       int                 height,
                       Direction           direction)
 {
+  cl::Image2D image = this->create_imagef(id, vector, width, height, direction);
+
+  this->err = this->cl_kernel.setArg(this->arg_count++, image);
+  clerror::throw_opencl_error(this->err);
+}
+
+cl::Image2D Run::create_imagef(const std::string  &id,
+                               std::vector<float> &vector,
+                               int                 width,
+                               int                 height,
+                               Direction           direction)
+{
   Image2D img;
 
   img.vector_ref = static_cast<void *>(vector.data());
@@ -46,6 +58,15 @@ void Run::bind_imagef(const std::string  &id,
   if (direction == Direction::IN)
     img.cl_image = cl::Image2D(KernelManager::context(),
                                CL_MEM_READ_ONLY | CL_MEM_COPY_HOST_PTR,
+                               cl::ImageFormat(CL_R, CL_FLOAT),
+                               width,
+                               height,
+                               0,
+                               (void *)img.vector_ref,
+                               &this->err);
+  else if (direction == Direction::INOUT)
+    img.cl_image = cl::Image2D(KernelManager::context(),
+                               CL_MEM_READ_WRITE | CL_MEM_COPY_HOST_PTR,
                                cl::ImageFormat(CL_R, CL_FLOAT),
                                width,
                                height,
@@ -64,10 +85,9 @@ void Run::bind_imagef(const std::string  &id,
 
   clerror::throw_opencl_error(this->err);
 
-  this->err = this->cl_kernel.setArg(this->arg_count++, img.cl_image);
-  clerror::throw_opencl_error(this->err);
-
   this->images_2d[id] = img;
+
+  return img.cl_image;
 }
 
 void Run::bind_imagef(const std::string  &id,
@@ -91,6 +111,51 @@ void Run::bind_imagef(const std::string        &id,
                     width,
                     height,
                     is_out);
+}
+
+void Run::bind_imagef(const std::string  &id,
+                      std::vector<float> &vector,
+                      int                 width,
+                      int                 height,
+                      const cl::Image2D  &image)
+{
+  Image2D img;
+
+  img.vector_ref = static_cast<void *>(vector.data());
+  img.width = width;
+  img.height = height;
+  img.cl_image = image;
+
+  this->err = this->cl_kernel.setArg(this->arg_count++, img.cl_image);
+  clerror::throw_opencl_error(this->err);
+
+  this->images_2d[id] = img;
+}
+
+void Run::bind_imagef(const std::string        &id,
+                      const std::vector<float> &vector,
+                      int                       width,
+                      int                       height,
+                      const cl::Image2D        &image)
+{
+  this->bind_imagef(id,
+                    const_cast<std::vector<float> &>(vector),
+                    width,
+                    height,
+                    image);
+}
+
+cl::Image2D Run::get_imagef(const std::string &id) const
+{
+  auto it = this->images_2d.find(id);
+
+  if (it == this->images_2d.end())
+  {
+    Logger::log()->error("unknown 2D imagef id: [{}]", id.c_str());
+    return cl::Image2D();
+  }
+
+  return it->second.cl_image;
 }
 
 void Run::execute(int total_elements, float *p_elapsed_time)
